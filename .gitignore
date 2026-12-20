@@ -1,6 +1,7 @@
 .env
 settings.yaml
 output/
+.venv/
 venv/
 __pycache__/
 *.pyc

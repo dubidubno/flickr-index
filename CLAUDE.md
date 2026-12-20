@@ -45,3 +45,8 @@ output/
 - Incremental rendering: skips all HTML generation if no photos or albums changed
 - Exit code 2 on unhandled exception; email summary sent if `notify_email_to` configured
 - Email is HTML with key/value table; includes Rendered YES/NO, hostname, script path, timezone-aware timestamps
+
+## Python environment
+- Managed with **uv** (`pyproject.toml` + `uv.lock`); venv lives in `.venv/`
+- Run with `uv run main.py [--force|--cron|--debug]`; add deps with `uv add <pkg>`
+- Cron: `cd /path/to/flickr-index && uv run main.py --cron` (see `crontab.example`)
