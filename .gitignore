@@ -7,3 +7,5 @@ __pycache__/
 *.pyc
 .state.json
 nsid.json
+sample.json
+ai_descriptions.json

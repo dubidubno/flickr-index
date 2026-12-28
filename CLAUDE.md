@@ -59,6 +59,6 @@ output/
 - Models and prices: `ai_models` in `settings.yaml`; Claude Fable is deliberately left out
 - Keys: `FLICKR_INDEX_ANTHROPIC_API_KEY`, `FLICKR_INDEX_HETZNER_API_KEY` in `.env`
 - Prompts: `prompts/caption_system.txt`, `prompts/caption_user.txt` (lines with only empty fields are dropped)
-- `sample.json` holds the chosen photos and prompt context
+- `sample.json` holds the chosen photos and prompt context; it and `ai_descriptions.json` are gitignored and must not be pushed to GitHub
 - `describe_sample.py` rebuilds `output/ai-review/` after each run; its templates are `templates/review_*.html`
 - Descriptions are not yet shown on the generated site
