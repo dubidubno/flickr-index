@@ -1,8 +1,8 @@
 """
-Build local web pages for comparing the AI descriptions of every photo.
+Build web pages for comparing the AI descriptions of every photo.
 
-Writes to review/, separate from the generated site in output/. The pages link to
-the already downloaded images, so nothing is copied.
+Writes to ai-review/ in the output directory, so the pages go online with the
+regular site, which doesn't link to them.
 
 Usage:
     uv run ai_review.py
@@ -19,7 +19,7 @@ import flickr_client
 import generator
 from config import settings
 
-REVIEW_DIR = Path("review")
+REVIEW_DIR = Path(settings.output_dir) / "ai-review"
 
 
 def image_name(raw: dict) -> str:
@@ -60,14 +60,6 @@ def all_models(store: dict) -> list[dict]:
     return models + [{"id": model_id} for model_id in sorted(others)]
 
 
-def _link_images() -> None:
-    """Make the images reachable inside review/, so that folder can be served on its own."""
-    REVIEW_DIR.mkdir(exist_ok=True)
-    link = REVIEW_DIR / "photo-files"
-    if not link.is_symlink():
-        link.symlink_to((Path(settings.output_dir) / "photo-files").resolve(), target_is_directory=True)
-
-
 def _photo(raw: dict, store: dict, models: list[dict]) -> dict:
     pid = raw["id"]
     results = store.get(pid, {})
@@ -83,9 +75,9 @@ def _photo(raw: dict, store: dict, models: list[dict]) -> dict:
         "tags": raw.get("tags", "").split(),
         "flickr_description": raw["description"]["_content"].strip(),
         "flickr_url": f"https://www.flickr.com/photos/{raw['owner']}/{pid}/",
-        # Photos that main.py hasn't downloaded yet are shown straight from Flickr
-        "image": f"photo-files/{image_name(raw)}" if has_image else remote,
-        "thumb": f"photo-files/{thumb_name}" if has_thumb else thumb,
+        # Image paths are relative to ai-review/. Photos that main.py hasn't downloaded yet are shown straight from Flickr
+        "image": f"../photo-files/{image_name(raw)}" if has_image else remote,
+        "thumb": f"../photo-files/{thumb_name}" if has_thumb else thumb,
         "count": len(results),
         "results": [{
             "model": m["id"],
@@ -108,7 +100,6 @@ def build() -> None:
     photos = [_photo(raw, store, models) for raw in raw_photos]
     photos.sort(key=lambda p: not p["count"])  # described photos first, otherwise newest first
 
-    _link_images()
     env = generator._env()
     page = env.get_template("review_photo.html")
     for i, photo in enumerate(photos):

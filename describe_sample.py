@@ -3,7 +3,7 @@ Describe a random sample of photos with every configured AI model, for compariso
 
 All models get the same photos. The sample is kept in sample.json and results in
 ai_descriptions.json, so an interrupted run resumes where it stopped. The comparison
-pages in review/ are rebuilt at the end (see ai_review.py).
+pages in output/ai-review/ are rebuilt at the end (see ai_review.py).
 
 Usage:
     uv run describe_sample.py --dry-run        # show photos, prompts and cost; no AI calls

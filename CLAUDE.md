@@ -12,7 +12,7 @@
 - `state.py` — incremental sync state (`.state.json`, gitignored)
 - `templates/` — base.html, albums.html, album.html, photo.html, home.html
 - `describe_sample.py` — describes the same random photos with every AI model, for comparison
-- `ai_review.py` — builds local pages in `review/` (gitignored) for comparing AI descriptions of all photos; separate from `output/`
+- `ai_review.py` — builds pages in `output/ai-review/` for comparing AI descriptions of all photos; not linked from the regular site
 - `ai_client.py` — Anthropic and Hetzner vision calls
 - `ai_descriptions.py` — AI description storage (`ai_descriptions.json`, photo ID → model ID → result)
 
@@ -60,5 +60,5 @@ output/
 - Keys: `FLICKR_INDEX_ANTHROPIC_API_KEY`, `FLICKR_INDEX_HETZNER_API_KEY` in `.env`
 - Prompts: `prompts/caption_system.txt`, `prompts/caption_user.txt` (lines with only empty fields are dropped)
 - `sample.json` holds the chosen photos and prompt context
-- `describe_sample.py` rebuilds `review/` after each run; its templates are `templates/review_*.html`
+- `describe_sample.py` rebuilds `output/ai-review/` after each run; its templates are `templates/review_*.html`
 - Descriptions are not yet shown on the generated site
