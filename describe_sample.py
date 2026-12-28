@@ -16,7 +16,6 @@ Usage:
 """
 
 import argparse
-import hashlib
 import logging
 import random
 import re
@@ -46,16 +45,14 @@ _EST_INPUT, _EST_OUTPUT = 1350, 200
 def build_context(raw: dict, albums: list[str], location: dict) -> dict:
     """The values for prompts/caption_user.txt. Empty string means unknown."""
     title = raw.get("title", "").strip()
-    date, _, time = raw.get("datetaken", "").partition(" ")
+    date = raw.get("datetaken", "").partition(" ")[0]
     if str(raw.get("datetakenunknown", "0")) != "0":
-        date = time = ""
+        date = ""
     elif str(raw.get("datetakengranularity", "0")) != "0":
-        time = ""  # only the month or year is known
-        date = date[:4]
+        date = date[:4]  # only the month or year is known
     return {
         "album": "; ".join(albums),
         "date": date,
-        "time": time[:5],
         "location": ", ".join(location[k] for k in ("locality", "county", "region", "country") if location.get(k)),
         "title": "" if _CAMERA_TITLE.fullmatch(title) else title,
         "tags": ", ".join(raw.get("tags", "").split()),
@@ -150,9 +147,9 @@ def usable_models(models: list[dict]) -> list[dict]:
     return usable
 
 
-def run(models: list[dict], sample: list[dict], store: dict, system: str, template: str, redo: bool) -> int:
+def run(models: list[dict], sample: list[dict], store: dict, prompt: dict, redo: bool) -> int:
     """Describe every missing photo/model pair, saving each result at once. Returns the failure count."""
-    prompt_hash = hashlib.sha256(f"{system}\0{template}".encode()).hexdigest()[:8]
+    prompt_hash = ai_descriptions.remember_prompt(prompt)
     todo = [
         (photo, model) for photo in sample for model in models
         if redo or model["id"] not in store.get(photo["id"], {})
@@ -166,7 +163,7 @@ def run(models: list[dict], sample: list[dict], store: dict, system: str, templa
             return None
         return ai_client.describe(
             model["provider"], model["id"], Path(photo["image"]),
-            system, render_prompt(template, photo["context"]),
+            prompt["system"], render_prompt(prompt["user"], photo["context"]),
         )
 
     failures = 0
@@ -251,8 +248,7 @@ def main() -> None:
     if not models:
         sys.exit("No matching models in ai_models in settings.yaml")
 
-    system = Path("prompts/caption_system.txt").read_text(encoding="utf-8").strip()
-    template = Path("prompts/caption_user.txt").read_text(encoding="utf-8")
+    prompt = ai_descriptions.current_prompt()
     store = ai_descriptions.load()
 
     if not args.dry_run:
@@ -264,10 +260,10 @@ def main() -> None:
     sample = get_sample(args.count, args.new_sample, set(store))
 
     if args.dry_run:
-        dry_run(models, sample, store, template, args.redo)
+        dry_run(models, sample, store, prompt["user"], args.redo)
         return
 
-    failures = run(models, sample, store, system, template, args.redo)
+    failures = run(models, sample, store, prompt, args.redo)
     for row in summarise(models, [p["id"] for p in sample], store):
         logging.info("%s: %d/%d done, %.3f %s, %.1fs and %.0f words on average",
                      row["id"], row["count"], len(sample), row["cost"], row["currency"], row["seconds"], row["words"])

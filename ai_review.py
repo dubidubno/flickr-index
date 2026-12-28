@@ -60,6 +60,22 @@ def all_models(store: dict) -> list[dict]:
     return models + [{"id": model_id} for model_id in sorted(others)]
 
 
+def used_prompts(store: dict) -> list[dict]:
+    """The prompts behind the stored descriptions, most recently used first."""
+    results = [d for models in store.values() for d in models.values()]
+    current = ai_descriptions.current_prompt()
+    if ai_descriptions.prompt_hash(current) in {d["prompt_hash"] for d in results}:
+        ai_descriptions.remember_prompt(current)  # covers results made before texts were saved
+    texts = ai_descriptions.load_prompts()
+
+    used: dict[str, dict] = {}
+    for d in sorted(results, key=lambda d: d["created"], reverse=True):
+        key = d["prompt_hash"]
+        used.setdefault(key, {"hash": key, "count": 0, "last_used": d["created"][:10], "text": texts.get(key)})
+        used[key]["count"] += 1
+    return list(used.values())
+
+
 def _photo(raw: dict, store: dict, models: list[dict]) -> dict:
     pid = raw["id"]
     results = store.get(pid, {})
@@ -100,6 +116,7 @@ def build() -> None:
     photos = [_photo(raw, store, models) for raw in raw_photos]
     photos.sort(key=lambda p: not p["count"])  # described photos first, otherwise newest first
 
+    prompts = used_prompts(store)
     env = generator._env()
     page = env.get_template("review_photo.html")
     for i, photo in enumerate(photos):
@@ -107,6 +124,7 @@ def build() -> None:
             photo=photo,
             number=i + 1,
             total=len(photos),
+            several_prompts=len(prompts) > 1,
             prev=photos[i - 1]["id"] if i else None,
             next=photos[i + 1]["id"] if i + 1 < len(photos) else None,
         ))
@@ -114,6 +132,7 @@ def build() -> None:
         photos=photos,
         described=sum(1 for p in photos if p["count"]),
         model_count=len(models),
+        prompts=prompts,
         summary=summarise(models, [p["id"] for p in photos], store),
     ))
 

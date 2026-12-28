@@ -4,6 +4,10 @@
   .scroll { overflow-x: auto; }
   table { border-collapse: collapse; margin: 1rem 0; }
   th, td { text-align: left; padding: 0.3rem 1.25rem 0.3rem 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  details { border-top: 1px solid var(--line); padding: 0.6rem 0; }
+  summary { cursor: pointer; }
+  details h2 { font-size: 0.9rem; margin: 0.75rem 0 0.25rem; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 0.85rem/1.5 ui-monospace, monospace; margin: 0; }
   .controls { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin: 1rem 0; }
   .controls input[type=search] { font: inherit; padding: 0.35rem 0.6rem; width: min(100%, 20rem); }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1rem; }
@@ -27,6 +31,19 @@
   {% endfor %}
 </table>
 </div>
+{% for p in prompts %}
+<details {% if loop.first %}open{% endif %}>
+  <summary>Prompt used{% if prompts | length > 1 %} ({{ p.hash }}){% endif %} <span class="muted">for {{ p.count }} descriptions, last on {{ p.last_used }}</span></summary>
+  {% if p.text %}
+  <h2>Instructions</h2>
+  <pre>{{ p.text.system }}</pre>
+  <h2>Details sent with each photo <span class="muted">(lines with nothing to fill in are left out)</span></h2>
+  <pre>{{ p.text.user }}</pre>
+  {% else %}
+  <p class="muted">The text of this prompt was not saved.</p>
+  {% endif %}
+</details>
+{% endfor %}
 <div class="controls">
   <input type="search" id="search" placeholder="Search titles, tags, descriptions" aria-label="Search">
   <label><input type="checkbox" id="described" {% if described %}checked{% endif %}> Only photos with AI descriptions</label>

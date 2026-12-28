@@ -41,7 +41,7 @@
       <h2>{{ r.model }}</h2>
       {% if r.result %}
       <p>{{ r.result.text }}</p>
-      <div class="muted">{{ r.result.text.split() | length }} words · {{ r.result.seconds }} s · {{ r.result.created[:10] }}{% if r.outdated %} · photo changed on Flickr since{% endif %}</div>
+      <div class="muted">{{ r.result.text.split() | length }} words · {{ r.result.seconds }} s · {{ r.result.created[:10] }}{% if several_prompts %} · prompt {{ r.result.prompt_hash }}{% endif %}{% if r.outdated %} · photo changed on Flickr since{% endif %}</div>
       {% else %}
       <p class="muted">No description yet</p>
       {% endif %}

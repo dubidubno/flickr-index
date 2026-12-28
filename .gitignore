@@ -9,3 +9,4 @@ __pycache__/
 nsid.json
 sample.json
 ai_descriptions.json
+ai_prompts.json

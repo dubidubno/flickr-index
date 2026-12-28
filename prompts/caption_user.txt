@@ -1,6 +1,5 @@
 Album: {album}
 Date taken: {date}
-Time taken: {time}
 Location (from Flickr): {location}
 Existing title: {title}
 Tags: {tags}
