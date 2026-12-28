@@ -1,0 +1,59 @@
+{% extends "review_base.html" %}
+{% block title %}{{ photo.title }} — AI description review{% endblock %}
+{% block style %}
+  nav { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; align-items: baseline; margin-bottom: 1rem; }
+  main { display: grid; gap: 1.5rem; }
+  @media (min-width: 900px) {
+    main { grid-template-columns: 1fr 1fr; align-items: start; }
+    .photo { position: sticky; top: 1rem; }
+  }
+  .photo img { display: block; max-width: 100%; max-height: 75vh; margin-bottom: 0.75rem; }
+  .photo p { margin: 0; }
+  section { border-top: 1px solid var(--line); padding: 0.75rem 0; }
+  section h2 { font-size: 0.9rem; margin: 0; }
+  section p { margin: 0.25rem 0; overflow-wrap: anywhere; }
+  .human p { white-space: pre-wrap; }
+{% endblock %}
+{% block content %}
+<nav>
+  <a href="../index.html">All photos</a>
+  {% if prev %}<a id="prev" href="{{ prev }}.html">← Previous</a>{% endif %}
+  {% if next %}<a id="next" href="{{ next }}.html">Next →</a>{% endif %}
+  <span class="muted">{{ number }} of {{ total }} · arrow keys work too</span>
+</nav>
+<main>
+  <div class="photo">
+    <img src="{% if not photo.image.startswith('https:') %}../{% endif %}{{ photo.image }}" alt="{{ photo.title }}">
+    <h1>{{ photo.title }}</h1>
+    {% if photo.date %}<p class="muted">{{ photo.date }}</p>{% endif %}
+    {% if photo.tags %}<p class="muted">Tags: {{ photo.tags | join(", ") }}</p>{% endif %}
+    <p><a href="{{ photo.flickr_url }}">View on Flickr</a></p>
+  </div>
+  <div>
+    {% if photo.flickr_description %}
+    <section class="human">
+      <h2>Your Flickr description</h2>
+      <p>{{ photo.flickr_description }}</p>
+    </section>
+    {% endif %}
+    {% for r in photo.results %}
+    <section>
+      <h2>{{ r.model }}</h2>
+      {% if r.result %}
+      <p>{{ r.result.text }}</p>
+      <div class="muted">{{ r.result.text.split() | length }} words · {{ r.result.seconds }} s · {{ r.result.created[:10] }}{% if r.outdated %} · photo changed on Flickr since{% endif %}</div>
+      {% else %}
+      <p class="muted">No description yet</p>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </div>
+</main>
+<script>
+  addEventListener("keydown", e => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const id = { ArrowLeft: "prev", ArrowRight: "next" }[e.key];
+    document.getElementById(id)?.click();
+  });
+</script>
+{% endblock %}

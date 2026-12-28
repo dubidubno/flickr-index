@@ -1,0 +1,60 @@
+{% extends "review_base.html" %}
+{% block title %}AI description review{% endblock %}
+{% block style %}
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; margin: 1rem 0; }
+  th, td { text-align: left; padding: 0.3rem 1.25rem 0.3rem 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .controls { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin: 1rem 0; }
+  .controls input[type=search] { font: inherit; padding: 0.35rem 0.6rem; width: min(100%, 20rem); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 1rem; }
+  .grid a { color: inherit; text-decoration: none; min-width: 0; }
+  .grid a[hidden] { display: none; }
+  .grid img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: var(--line); }
+  .grid .name { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+{% endblock %}
+{% block content %}
+<h1>AI description review</h1>
+<p class="muted">{{ described }} of {{ photos | length }} photos have AI descriptions.</p>
+<div class="scroll">
+<table>
+  <tr><th>Model</th><th>Photos</th><th>Cost</th><th>Avg. seconds</th><th>Avg. words</th></tr>
+  {% for m in summary %}
+  <tr><td>{{ m.id }}</td><td>{{ m.count }}</td>
+    {% if m.count %}
+    <td>{% if m.cost is not none %}{{ "%.3f" | format(m.cost) }} {{ m.currency }}{% else %}–{% endif %}</td><td>{{ "%.1f" | format(m.seconds) }}</td><td>{{ "%.0f" | format(m.words) }}</td>
+    {% else %}<td>–</td><td>–</td><td>–</td>{% endif %}
+  </tr>
+  {% endfor %}
+</table>
+</div>
+<div class="controls">
+  <input type="search" id="search" placeholder="Search titles, tags, descriptions" aria-label="Search">
+  <label><input type="checkbox" id="described" {% if described %}checked{% endif %}> Only photos with AI descriptions</label>
+  <span class="muted" id="shown" aria-live="polite"></span>
+</div>
+<div class="grid">
+  {% for p in photos %}
+  <a href="photos/{{ p.id }}.html" data-count="{{ p.count }}" data-text="{{ p.title }} {{ p.tags | join(' ') }} {{ p.flickr_description }}{% for r in p.results if r.result %} {{ r.result.text }}{% endfor %}">
+    <img src="{{ p.thumb }}" alt="" loading="lazy">
+    <div class="name">{{ p.title }}</div>
+    <div class="muted">{% if p.count %}{{ p.count }} of {{ model_count }} models{% else %}No AI descriptions{% endif %}</div>
+  </a>
+  {% endfor %}
+</div>
+<script>
+  const search = document.getElementById("search"), described = document.getElementById("described");
+  const cards = [...document.querySelectorAll(".grid a")].map(el => [el, el.dataset.text.toLowerCase()]);
+  function filter() {
+    const q = search.value.trim().toLowerCase();
+    let shown = 0;
+    for (const [el, text] of cards) {
+      el.hidden = (described.checked && el.dataset.count === "0") || !text.includes(q);
+      if (!el.hidden) shown++;
+    }
+    document.getElementById("shown").textContent = shown + " shown";
+  }
+  search.addEventListener("input", filter);
+  described.addEventListener("change", filter);
+  filter();
+</script>
+{% endblock %}

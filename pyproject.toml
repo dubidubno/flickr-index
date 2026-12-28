@@ -3,9 +3,11 @@ name = "flickr-index"
 version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
+    "anthropic>=2.25.0",
     "dynaconf>=3.3.5",
     "flickrapi>=2.4.0",
     "jinja2>=3.1.6",
+    "openai>=3.76.1",
     "python-slugify>=9.2.1",
     "requests>=2.34.2",
 ]
