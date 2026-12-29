@@ -68,5 +68,6 @@ output/
 - All of these are gitignored and must not be pushed to GitHub
 - `describe_all.py` takes photos and albums from Flickr, images and locations from the last `main.py` run. Changed photos and old-prompt texts are only redone with `--update`
 - Hetzner sends 429 for both the rate limit and the monthly cap, so a 429 left after retries stops the run
+- `describe_all.py` logs everything it shows to `logs/describe_all.log` (1 MB × 8), including why a photo failed
 - Prices in `ai_models` exclude tax and must be updated by hand; Hetzner's API doesn't give them
 - `describe_sample.py` rebuilds `output/ai-review/` after each run; its templates are `templates/review_*.html`

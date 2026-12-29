@@ -7,6 +7,8 @@ starts, and refuses to run outside a terminal. main.py shows the results at the 
 The model is ai_description_model in settings.yaml. Results are saved one by one in
 ai_descriptions.json, so an interrupted run resumes where it stopped.
 
+Everything shown on screen is also written to logs/describe_all.log.
+
 Usage:
     uv run describe_all.py --dry-run     # show what would be done and the cost; no AI calls
     uv run describe_all.py --limit 20    # only the 20 newest photos that are missing
@@ -19,7 +21,9 @@ import hashlib
 import json
 import logging
 import sys
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from typing import NoReturn
 
 import main as sync  # also changes to the project directory
 import ai_descriptions
@@ -31,16 +35,45 @@ from describer import (
 )
 
 FOLDER = ai_descriptions.PRODUCTION
+LOG_FILE = Path("logs/describe_all.log")
+
+_file_log = logging.getLogger("describe_all.file")  # writes to the log file only
+
+
+def setup_logging() -> None:
+    """Log messages go to the screen and the log file (1 MB × 8 backups)."""
+    LOG_FILE.parent.mkdir(exist_ok=True)
+    to_file = RotatingFileHandler(LOG_FILE, maxBytes=1_000_000, backupCount=8, encoding="utf-8")
+    to_file.setFormatter(logging.Formatter("%(asctime)s %(levelname)-8s %(message)s", "%Y-%m-%dT%H:%M:%S"))
+    to_screen = logging.StreamHandler()
+    to_screen.setFormatter(logging.Formatter("%(levelname)-8s %(message)s"))
+    logging.basicConfig(level=logging.INFO, handlers=[to_screen, to_file])
+    for name in ("httpx", "httpx2", "flickrapi"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    _file_log.addHandler(to_file)
+    _file_log.propagate = False
+
+
+def say(text: str) -> None:
+    """Print plain text, and write it to the log file."""
+    print(text)
+    for line in text.strip().splitlines():
+        _file_log.info(line)
+
+
+def fail(text: str) -> NoReturn:
+    _file_log.error(text)
+    sys.exit(text)
 
 
 def chosen_model() -> dict:
     model_id = settings.get("ai_description_model", "")
     if not model_id:
-        sys.exit('ai_description_model is not set in settings.yaml, e.g. ai_description_model: "zai-org/GLM-5.3-Flash"')
+        fail('ai_description_model is not set in settings.yaml, e.g. ai_description_model: "zai-org/GLM-5.3-Flash"')
     for model in settings.get("ai_models", []):
         if model["id"] == model_id:
             return dict(model)
-    sys.exit(f"ai_description_model is {model_id}, which is not in ai_models in settings.yaml")
+    fail(f"ai_description_model is {model_id}, which is not in ai_models in settings.yaml")
 
 
 def input_hash(raw: dict, context: dict) -> str:
@@ -52,9 +85,9 @@ def get_photos() -> list[dict]:
     """All public photos, newest first. Uses Flickr, and the images and locations main.py has saved."""
     user_id = sync.resolve_user_id()
     if not user_id:
-        sys.exit("flickr_user_id not set — run: uv run main.py --get-nsid <username>")
+        fail("flickr_user_id not set — run: uv run main.py --get-nsid <username>")
     flickr = flickr_client.get_api()
-    print("Fetching photos and albums from Flickr...")
+    say("Fetching photos and albums from Flickr...")
     raw_photos = flickr_client.get_public_photos(flickr, user_id)
     albums = albums_by_photo(flickr, user_id, {raw["id"] for raw in raw_photos})
     synced = state.load()["photos"]
@@ -99,15 +132,21 @@ def main() -> None:
     parser.add_argument("--update", action="store_true", help="Also redo changed photos and texts from an older prompt")
     args = parser.parse_args()
 
-    logging.basicConfig(level=logging.INFO, format="%(levelname)-8s %(message)s")
-    for name in ("httpx", "httpx2", "flickrapi"):
-        logging.getLogger(name).setLevel(logging.WARNING)
+    setup_logging()
+    _file_log.info("START %s", " ".join(sys.argv[1:]))
+    try:
+        describe(args)
+    except Exception:
+        _file_log.exception("Stopped by an unexpected error")
+        raise
 
+
+def describe(args: argparse.Namespace) -> None:
     if not args.dry_run and not sys.stdin.isatty():
-        sys.exit("describe_all.py costs money and only runs in a terminal, where you can confirm the cost")
+        fail("describe_all.py costs money and only runs in a terminal, where you can confirm the cost")
     if Path("sample.json").exists():
-        sys.exit("Files from the model comparison are still in the project folder. Move them first:\n"
-                 "  mkdir -p ai-review && mv sample.json ai_descriptions*.json ai_prompts.json ai-review/")
+        fail("Files from the model comparison are still in the project folder. Move them first:\n"
+             "  mkdir -p ai-review && mv sample.json ai_descriptions*.json ai_prompts.json ai-review/")
 
     model = chosen_model()
     if not args.dry_run and not usable_models([model]):
@@ -131,26 +170,26 @@ def main() -> None:
             old_prompt.append(photo)
 
     redo = "" if args.update else " (redo with --update)"
-    print(f"\n{len(photos)} public photos, {len(missing)} without an AI description")
+    say(f"\n{len(photos)} public photos, {len(missing)} without an AI description")
     if changed:
-        print(f"{len(changed)} changed since they were described{redo}")
+        say(f"{len(changed)} changed since they were described{redo}")
     if old_prompt:
-        print(f"{len(old_prompt)} described with an older prompt{redo}")
+        say(f"{len(old_prompt)} described with an older prompt{redo}")
     if not_downloaded:
-        print(f"{len(not_downloaded)} skipped because main.py has not downloaded them yet")
+        say(f"{len(not_downloaded)} skipped because main.py has not downloaded them yet")
 
     todo = missing + (changed + old_prompt if args.update else [])
     todo = todo[:args.limit]
     if not todo:
-        print("Nothing to do.")
+        say("Nothing to do.")
         return
 
     currency = model["currency"]
-    print(f"\n{len(todo)} photos to describe with {model['id']}")
-    print(f"Price in settings.yaml: {model['price_in']:.2f} {currency} in / {model['price_out']:.2f} {currency} out "
-          "per million tokens + tax")
-    print(PRICE_NOTE)
-    print(f"Estimated cost: {estimate(model, len(todo), store):.3f} {currency} + tax")
+    say(f"\n{len(todo)} photos to describe with {model['id']}")
+    say(f"Price in settings.yaml: {model['price_in']:.2f} {currency} in / {model['price_out']:.2f} {currency} out "
+        "per million tokens + tax")
+    say(PRICE_NOTE)
+    say(f"Estimated cost: {estimate(model, len(todo), store):.3f} {currency} + tax")
     if args.dry_run:
         return
 
@@ -158,23 +197,24 @@ def main() -> None:
         answer = input("Continue? [y/N] ")
     except (EOFError, KeyboardInterrupt):
         answer = ""
+    _file_log.info("Continue? [y/N] %s", answer)
     if answer.strip().lower() not in ("y", "yes"):
-        print("\nStopped. Nothing was sent to the AI.")
+        say("\nStopped. Nothing was sent to the AI.")
         return
 
     try:
         done = run([(photo, model) for photo in todo], store, prompt, FOLDER)
     except KeyboardInterrupt:
-        print("\nStopped. Finished descriptions are saved; run the same command again to continue.")
+        say("\nStopped. Finished descriptions are saved; run the same command again to continue.")
         sys.exit(130)
 
     spent = cost(model, sum(d["input_tokens"] for d in done), sum(d["output_tokens"] for d in done))
-    print(f"\n{len(done)} described, {len(todo) - len(done)} not. "
-          f"Cost of the saved descriptions: {spent:.3f} {currency} + tax")
+    say(f"\n{len(done)} described, {len(todo) - len(done)} not. "
+        f"Cost of the saved descriptions: {spent:.3f} {currency} + tax")
     if done:
-        print("They appear on the site at the next sync, or now with: uv run main.py")
+        say("They appear on the site at the next sync, or now with: uv run main.py")
     if len(done) < len(todo):
-        print("Run the same command again to try the rest.")
+        say("Run the same command again to try the rest.")
         sys.exit(1)
 
 
