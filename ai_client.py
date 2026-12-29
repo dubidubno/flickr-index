@@ -29,7 +29,7 @@ class DescribeError(Exception):
 
 
 class ModelUnavailable(DescribeError):
-    """Every request to this model will fail (bad key, no access, unknown ID)."""
+    """Every request to this model will fail (bad key, no access, unknown ID, spending cap reached)."""
 
 
 def has_key(provider: str) -> bool:
@@ -117,6 +117,12 @@ def describe(provider: str, model: str, image: Path, system: str, user: str) -> 
         openai.AuthenticationError, openai.PermissionDeniedError, openai.NotFoundError,
     ) as exc:
         raise ModelUnavailable(str(exc)) from exc
+    except (anthropic.RateLimitError, openai.RateLimitError) as exc:
+        # Still refused after the SDK's retries. Hetzner uses 429 for the monthly cap too
+        raise ModelUnavailable(
+            f"{provider.capitalize()} refuses more requests: rate limit or monthly spending cap reached. "
+            f"Check the cap in the {provider.capitalize()} Console, then run the same command again"
+        ) from exc
     except (anthropic.APIError, openai.APIError) as exc:
         raise DescribeError(str(exc)) from exc
 

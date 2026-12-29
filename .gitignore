@@ -8,5 +8,6 @@ __pycache__/
 .state.json
 nsid.json
 sample.json
+/ai-review/
 ai_descriptions.json
 ai_prompts.json

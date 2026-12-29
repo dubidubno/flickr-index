@@ -1,9 +1,9 @@
 """
 Describe a random sample of photos with every configured AI model, for comparison.
 
-All models get the same photos. The sample is kept in sample.json and results in
-ai_descriptions.json, so an interrupted run resumes where it stopped. The comparison
-pages in output/ai-review/ are rebuilt at the end (see ai_review.py).
+All models get the same photos. The sample and the results are kept in ai-review/, apart
+from the site's own descriptions, so an interrupted run resumes where it stopped. The
+comparison pages in output/ai-review/ are rebuilt at the end (see ai_review.py).
 
 Usage:
     uv run describe_sample.py --dry-run        # show photos, prompts and cost; no AI calls
@@ -18,11 +18,7 @@ Usage:
 import argparse
 import logging
 import random
-import re
 import sys
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timezone
-from pathlib import Path
 
 import main as sync  # also changes to the project directory
 import ai_client
@@ -30,44 +26,13 @@ import ai_descriptions
 import ai_review
 import flickr_client
 import state
-from ai_review import cost, local_image, summarise
+from ai_review import summarise
 from config import settings
+from describer import (
+    EST_INPUT, EST_OUTPUT, PRICE_NOTE, albums_by_photo, build_context, cost, local_image, render_prompt, run, usable_models,
+)
 
-SAMPLE_FILE = Path("sample.json")
-
-# Titles that are only a camera filename (IMG_2793, _MG_4094) say nothing about the photo
-_CAMERA_TITLE = re.compile(r"_?(IMG|MG|DSC|DSCF|DSCN|P|MVI|PXL|I1A)[-_]?\d+.*", re.IGNORECASE)
-
-# Rough tokens per photo, only used for the --dry-run estimate
-_EST_INPUT, _EST_OUTPUT = 1350, 200
-
-
-def build_context(raw: dict, albums: list[str], location: dict) -> dict:
-    """The values for prompts/caption_user.txt. Empty string means unknown."""
-    title = raw.get("title", "").strip()
-    date = raw.get("datetaken", "").partition(" ")[0]
-    if str(raw.get("datetakenunknown", "0")) != "0":
-        date = ""
-    elif str(raw.get("datetakengranularity", "0")) != "0":
-        date = date[:4]  # only the month or year is known
-    return {
-        "album": "; ".join(albums),
-        "date": date,
-        "location": ", ".join(location[k] for k in ("locality", "county", "region", "country") if location.get(k)),
-        "title": "" if _CAMERA_TITLE.fullmatch(title) else title,
-        "tags": ", ".join(raw.get("tags", "").split()),
-    }
-
-
-def render_prompt(template: str, context: dict) -> str:
-    """Fill in the template, dropping lines whose values are all empty."""
-    lines = []
-    for line in template.splitlines():
-        fields = re.findall(r"\{(\w+)\}", line)
-        if fields and not any(context[f] for f in fields):
-            continue
-        lines.append(re.sub(r"\{(\w+)\}", lambda m: context[m[1]], line))
-    return "\n".join(lines).strip() or "No details are known about this photo."
+SAMPLE_FILE = ai_descriptions.REVIEW / "sample.json"
 
 
 def draw_photos(count: int, exclude: set[str]) -> list[dict]:
@@ -90,12 +55,7 @@ def draw_photos(count: int, exclude: set[str]) -> list[dict]:
     logging.info("Picked %d of %d photos without a description", len(chosen), len(eligible))
 
     logging.info("Fetching albums...")
-    ids = {raw["id"] for raw in chosen}
-    albums: dict[str, list[str]] = {}
-    for album in flickr_client.get_albums(flickr, user_id):
-        for photo in flickr_client.get_album_photos(flickr, album["id"], user_id):
-            if photo["id"] in ids:
-                albums.setdefault(photo["id"], []).append(album["title"]["_content"])
+    albums = albums_by_photo(flickr, user_id, {raw["id"] for raw in chosen})
 
     synced = state.load()["photos"]
     photos = []
@@ -123,94 +83,16 @@ def get_sample(count: int, new: bool, described: set[str]) -> list[dict]:
     return sample[:count]
 
 
-def usable_models(models: list[dict]) -> list[dict]:
-    """Drop models without an API key, and Hetzner models that Hetzner doesn't offer."""
-    usable = []
-    offered = None
-    for model in models:
-        provider = model["provider"]
-        if not ai_client.has_key(provider):
-            logging.error("Skipping %s: FLICKR_INDEX_%s_API_KEY is not set in .env", model["id"], provider.upper())
-            continue
-        if provider == "hetzner":
-            if offered is None:
-                try:
-                    offered = ai_client.list_hetzner_models()
-                except ai_client.ModelUnavailable as exc:
-                    logging.error("Could not list Hetzner's models: %s", exc)
-                    offered = []
-            if model["id"] not in offered:
-                logging.error("Skipping %s: not offered by Hetzner. Available: %s",
-                              model["id"], ", ".join(offered) or "unknown")
-                continue
-        usable.append(model)
-    return usable
-
-
-def run(models: list[dict], sample: list[dict], store: dict, prompt: dict, redo: bool) -> int:
-    """Describe every missing photo/model pair, saving each result at once. Returns the failure count."""
-    prompt_hash = ai_descriptions.remember_prompt(prompt)
-    todo = [
-        (photo, model) for photo in sample for model in models
-        if redo or model["id"] not in store.get(photo["id"], {})
-    ]
-    logging.info("%d descriptions to make, %d already done", len(todo), len(sample) * len(models) - len(todo))
-
-    unavailable: set[str] = set()
-
-    def work(photo: dict, model: dict) -> dict | None:
-        if model["id"] in unavailable:
-            return None
-        return ai_client.describe(
-            model["provider"], model["id"], Path(photo["image"]),
-            prompt["system"], render_prompt(prompt["user"], photo["context"]),
-        )
-
-    failures = 0
-    with ThreadPoolExecutor(max_workers=5) as pool:
-        futures = {pool.submit(work, photo, model): (photo, model) for photo, model in todo}
-        try:
-            for i, future in enumerate(as_completed(futures), 1):
-                photo, model = futures[future]
-                try:
-                    result = future.result()
-                except ai_client.ModelUnavailable as exc:
-                    failures += 1
-                    if model["id"] not in unavailable:
-                        unavailable.add(model["id"])
-                        logging.error("Giving up on %s: %s", model["id"], exc)
-                    continue
-                except ai_client.DescribeError as exc:
-                    failures += 1
-                    logging.warning("[%d/%d] %s %s failed: %s", i, len(todo), photo["id"], model["id"], exc)
-                    continue
-                if result is None:
-                    failures += 1
-                    continue
-                store.setdefault(photo["id"], {})[model["id"]] = {
-                    **result,
-                    "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    "prompt_hash": prompt_hash,
-                    "photo_lastupdate": photo["lastupdate"],
-                }
-                ai_descriptions.save(store)
-                logging.info("[%d/%d] %s %s: %s", i, len(todo), photo["id"], model["id"], result["text"])
-        except BaseException:
-            pool.shutdown(wait=False, cancel_futures=True)
-            raise
-    return failures
-
-
 def dry_run(models: list[dict], sample: list[dict], store: dict, template: str, redo: bool) -> None:
     for photo in sample:
         print(f"\n{photo['id']}  {photo['image']}\n{photo['url']}")
         print(render_prompt(template, photo["context"]))
-    print("\nEstimated cost of what is left to do:")
+    print(f"\nEstimated cost of what is left to do (too high for Claude). {PRICE_NOTE}")
     for model in models:
         n = sum(redo or model["id"] not in store.get(p["id"], {}) for p in sample)
-        estimate = cost(model, n * _EST_INPUT, n * _EST_OUTPUT)
+        estimate = cost(model, n * EST_INPUT, n * EST_OUTPUT)
         key = "" if ai_client.has_key(model["provider"]) else "  (no API key set)"
-        print(f"  {model['id']:<28} {n:>3} photos  {estimate:.3f} {model['currency']}{key}")
+        print(f"  {model['id']:<28} {n:>3} photos  {estimate:.3f} {model['currency']} + tax{key}")
 
 
 def positive_int(value: str) -> int:
@@ -249,7 +131,7 @@ def main() -> None:
         sys.exit("No matching models in ai_models in settings.yaml")
 
     prompt = ai_descriptions.current_prompt()
-    store = ai_descriptions.load()
+    store = ai_descriptions.load(ai_descriptions.REVIEW)
 
     if not args.dry_run:
         wanted = len(models)
@@ -263,9 +145,15 @@ def main() -> None:
         dry_run(models, sample, store, prompt["user"], args.redo)
         return
 
-    failures = run(models, sample, store, prompt, args.redo)
+    todo = [
+        ({**photo, "extra": {"photo_lastupdate": photo["lastupdate"]}}, model)
+        for photo in sample for model in models
+        if args.redo or model["id"] not in store.get(photo["id"], {})
+    ]
+    logging.info("%d descriptions to make, %d already done", len(todo), len(sample) * len(models) - len(todo))
+    failures = len(todo) - len(run(todo, store, prompt, ai_descriptions.REVIEW))
     for row in summarise(models, [p["id"] for p in sample], store):
-        logging.info("%s: %d/%d done, %.3f %s, %.1fs and %.0f words on average",
+        logging.info("%s: %d/%d done, %.3f %s + tax, %.1fs and %.0f words on average",
                      row["id"], row["count"], len(sample), row["cost"], row["currency"], row["seconds"], row["words"])
     ai_review.build()
     if failures:

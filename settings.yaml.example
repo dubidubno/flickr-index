@@ -12,7 +12,11 @@ notify_email_from: ""           # e.g. "flickr-index@example.com"
 notify_smtp_host: "localhost"
 notify_smtp_port: 25
 
-# AI models for describe_sample.py. Prices are per 1M tokens, for cost estimates only.
+# Model for describe_all.py; its descriptions are shown on the photo pages. Empty = no AI descriptions
+ai_description_model: "zai-org/GLM-5.3-Flash"
+
+# AI models. Prices are per 1M tokens, excluding tax, for cost estimates only.
+# Token prices must be updated manually
 ai_models:
   - {id: "claude-haiku-5-5", provider: "anthropic", price_in: 0.10, price_out: 0.50, currency: "USD"}
   - {id: "claude-sonnet-5-6", provider: "anthropic", price_in: 2.00, price_out: 10.00, currency: "USD"}

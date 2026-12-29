@@ -1,8 +1,8 @@
 """
 Build web pages for comparing the AI descriptions of every photo.
 
-Writes to ai-review/ in the output directory, so the pages go online with the
-regular site, which doesn't link to them.
+Reads the comparison's own files in ai-review/. Writes the pages to ai-review/ in the
+output directory, so they go online with the regular site, which doesn't link to them.
 
 Usage:
     uv run ai_review.py
@@ -18,21 +18,9 @@ import ai_descriptions
 import flickr_client
 import generator
 from config import settings
+from describer import cost, image_name, local_image
 
 REVIEW_DIR = Path(settings.output_dir) / "ai-review"
-
-
-def image_name(raw: dict) -> str:
-    """Path of the large image below photo-files/."""
-    return f"{sync._hash_dir(raw['id'])}/{raw['id']}_{raw['secret']}_b.jpg"
-
-
-def local_image(raw: dict) -> Path:
-    return Path(settings.output_dir) / "photo-files" / image_name(raw)
-
-
-def cost(model: dict, tokens_in: int, tokens_out: int) -> float:
-    return (tokens_in * model["price_in"] + tokens_out * model["price_out"]) / 1_000_000
 
 
 def summarise(models: list[dict], photo_ids: list[str], store: dict) -> list[dict]:
@@ -65,8 +53,8 @@ def used_prompts(store: dict) -> list[dict]:
     results = [d for models in store.values() for d in models.values()]
     current = ai_descriptions.current_prompt()
     if ai_descriptions.prompt_hash(current) in {d["prompt_hash"] for d in results}:
-        ai_descriptions.remember_prompt(current)  # covers results made before texts were saved
-    texts = ai_descriptions.load_prompts()
+        ai_descriptions.remember_prompt(ai_descriptions.REVIEW, current)  # covers results made before texts were saved
+    texts = ai_descriptions.load_prompts(ai_descriptions.REVIEW)
 
     used: dict[str, dict] = {}
     for d in sorted(results, key=lambda d: d["created"], reverse=True):
@@ -108,7 +96,7 @@ def build() -> None:
     if not user_id:
         sys.exit("flickr_user_id not set — run: uv run main.py --get-nsid <username>")
 
-    store = ai_descriptions.load()
+    store = ai_descriptions.load(ai_descriptions.REVIEW)
     models = all_models(store)
     logging.info("Fetching photo list from Flickr...")
     raw_photos = flickr_client.get_public_photos(flickr_client.get_api(), user_id)

@@ -11,10 +11,12 @@
 - `generator.py` — Jinja2 HTML rendering (atomic writes via os.replace)
 - `state.py` — incremental sync state (`.state.json`, gitignored)
 - `templates/` — base.html, albums.html, album.html, photo.html, home.html
+- `describe_all.py` — makes the AI descriptions shown on the photo pages (one model, all photos)
+- `describer.py` — shared by the describe programs: prompts, parallel calls, saving; costs money, so never import it in `main.py`
 - `describe_sample.py` — describes the same random photos with every AI model, for comparison
 - `ai_review.py` — builds pages in `output/ai-review/` for comparing AI descriptions of all photos; not linked from the regular site
 - `ai_client.py` — Anthropic and Hetzner vision calls
-- `ai_descriptions.py` — AI description storage (`ai_descriptions.json`, photo ID → model ID → result)
+- `ai_descriptions.py` — reads and writes `ai_descriptions.json` (photo ID → model ID → result); no AI calls
 
 ## Photo sizes
 - Thumbnail: size code `q` (150x150 square)
@@ -46,7 +48,7 @@ output/
 ## Sync behaviour
 - Logging: rotating `logs/sync.log` (1 MB × 8); `--cron` suppresses console; `--debug` enables DEBUG level
 - Change detection: compares `lastupdate` (photos) and `date_update` (albums) against `.state.json` cache
-- Incremental rendering: skips all HTML generation if no photos or albums changed
+- Incremental rendering: skips all HTML generation if no photos, albums or AI descriptions changed
 - Exit code 2 on unhandled exception; email summary sent if `notify_email_to` configured
 - Email is HTML with key/value table; includes Rendered YES/NO, hostname, script path, timezone-aware timestamps
 
@@ -59,6 +61,12 @@ output/
 - Models and prices: `ai_models` in `settings.yaml`; Claude Fable is deliberately left out
 - Keys: `FLICKR_INDEX_ANTHROPIC_API_KEY`, `FLICKR_INDEX_HETZNER_API_KEY` in `.env`
 - Prompts: `prompts/caption_system.txt`, `prompts/caption_user.txt` (lines with only empty fields are dropped)
-- `sample.json` holds the chosen photos and prompt context; it, `ai_descriptions.json` and `ai_prompts.json` (prompt texts by hash) are gitignored and must not be pushed to GitHub
+- Generation costs money, so it is only started by hand: never from `main.py` or cron. `describe_all.py` shows the cost, asks first and refuses to run without a terminal
+- `ai_description_model` in `settings.yaml`: the model `describe_all.py` uses and the photo pages show. Empty = no AI descriptions
+- Site data: `ai_descriptions.json` and `ai_prompts.json` (prompt texts by hash) in the project folder
+- Comparison data: `sample.json`, `ai_descriptions.json` and `ai_prompts.json` in `ai-review/`; pages in `output/ai-review/`
+- All of these are gitignored and must not be pushed to GitHub
+- `describe_all.py` takes photos and albums from Flickr, images and locations from the last `main.py` run. Changed photos and old-prompt texts are only redone with `--update`
+- Hetzner sends 429 for both the rate limit and the monthly cap, so a 429 left after retries stops the run
+- Prices in `ai_models` exclude tax and must be updated by hand; Hetzner's API doesn't give them
 - `describe_sample.py` rebuilds `output/ai-review/` after each run; its templates are `templates/review_*.html`
-- Descriptions are not yet shown on the generated site

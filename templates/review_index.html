@@ -21,7 +21,7 @@
 <p class="muted">{{ described }} of {{ photos | length }} photos have AI descriptions.</p>
 <div class="scroll">
 <table>
-  <tr><th>Model</th><th>Photos</th><th>Cost</th><th>Avg. seconds</th><th>Avg. words</th></tr>
+  <tr><th>Model</th><th>Photos</th><th>Cost + tax</th><th>Avg. seconds</th><th>Avg. words</th></tr>
   {% for m in summary %}
   <tr><td>{{ m.id }}</td><td>{{ m.count }}</td>
     {% if m.count %}

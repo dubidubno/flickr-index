@@ -31,6 +31,7 @@ os.chdir(Path(__file__).parent)
 
 from slugify import slugify
 
+import ai_descriptions
 import flickr_client
 import generator
 import state
@@ -114,6 +115,12 @@ def _photo_filename(url: str) -> str:
 
 def _hash_dir(photo_id: str) -> str:
     return hashlib.md5(photo_id.encode()).hexdigest()[:2]
+
+
+def _ai_hash(photos: list[dict]) -> str:
+    """Changes when any AI description on the site changes. Empty if there are none."""
+    texts = sorted((p["id"], p["ai_description"]) for p in photos if p["ai_description"])
+    return hashlib.sha256(json.dumps(texts).encode()).hexdigest() if texts else ""
 
 
 def build_album_meta(raw: dict, photos_by_id: dict) -> dict:
@@ -398,6 +405,15 @@ def main():
             p["updated"] or p["id"] not in known_ids for p in photos
         )
 
+        # AI descriptions are only read here; describe_all.py makes them, and only by hand
+        ai_texts = ai_descriptions.site_texts(settings.get("ai_description_model", ""))
+        for photo in photos:
+            photo["ai_description"] = ai_texts.get(photo["id"], "")
+        ai_hash = _ai_hash(photos)
+        if ai_hash != st.get("ai_descriptions_hash", ""):
+            logging.info("AI descriptions have changed")
+            any_changes = True
+
         logging.info("Downloading images...")
         download_photos(flickr, photos, st, args.force)
 
@@ -465,6 +481,7 @@ def main():
             generator.render_sitemap(photos, albums_meta)
             generator.render_robots_txt()
 
+        st["ai_descriptions_hash"] = ai_hash  # only after rendering, so a failed run tries again
         state.save(st)
 
         duration = datetime.now().astimezone() - run_start

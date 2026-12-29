@@ -10,25 +10,26 @@
 </nav>
 {% endblock %}
 
+{% set summary = photo.description or photo.ai_description %}
 {% set abs_image = site_url ~ base_path ~ photo.large_local %}
 
 {% block head %}
-{% if photo.description %}
-<meta name="description" content="{{ photo.description | e }}">
+{% if summary %}
+<meta name="description" content="{{ summary | e }}">
 {% endif %}
 
 <meta property="og:type" content="website">
 <meta property="og:url" content="{{ page_url }}">
 <meta property="og:title" content="{{ photo.title | e }}">
-{% if photo.description %}
-<meta property="og:description" content="{{ photo.description | e }}">
+{% if summary %}
+<meta property="og:description" content="{{ summary | e }}">
 {% endif %}
 <meta property="og:image" content="{{ abs_image }}">
 
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{{ photo.title | e }}">
-{% if photo.description %}
-<meta name="twitter:description" content="{{ photo.description | e }}">
+{% if summary %}
+<meta name="twitter:description" content="{{ summary | e }}">
 {% endif %}
 <meta name="twitter:image" content="{{ abs_image }}">
 
@@ -39,7 +40,7 @@
   "@context": "https://schema.org",
   "@type": "Photograph",
   "name": {{ photo.title | tojson }},
-  {% if photo.description %}"description": {{ photo.description | tojson }},{% endif %}
+  {% if summary %}"description": {{ summary | tojson }},{% endif %}
   {% if photo.date_taken_iso %}"dateCreated": {{ photo.date_taken_iso | tojson }},{% endif %}
   "image": {{ abs_image | tojson }},
   "url": {{ page_url | tojson }}
@@ -88,6 +89,18 @@
     color: var(--muted);
     margin-bottom: 1rem;
     white-space: pre-wrap;
+  }
+
+  .photo-meta .ai-description {
+    font-size: 0.95rem;
+    color: var(--muted);
+    margin-bottom: 1rem;
+  }
+
+  .ai-description .label {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
   }
 
   .meta-section {
@@ -149,7 +162,7 @@
 {% block content %}
 <div class="photo-detail">
   <div class="photo-image-wrap">
-    <img src="{{ base_path }}{{ photo.large_local }}" alt="{{ photo.title | e }}" loading="eager">
+    <img src="{{ base_path }}{{ photo.large_local }}" alt="{{ (photo.ai_description or photo.title) | e }}" loading="eager">
   </div>
 
   <div class="photo-meta">
@@ -157,6 +170,10 @@
 
     {% if photo.description %}
     <p class="description">{{ photo.description }}</p>
+    {% endif %}
+
+    {% if photo.ai_description %}
+    <p class="ai-description"><span class="label">AI-generated description</span> {{ photo.ai_description }}</p>
     {% endif %}
 
     <div class="meta-section">
