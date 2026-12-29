@@ -56,11 +56,17 @@ def _hetzner() -> openai.OpenAI:
     )
 
 
-def list_hetzner_models() -> list[str]:
+@cache
+def hetzner_models() -> dict[str, dict]:
+    """The models Hetzner offers, by ID. "root" is the model file behind the name. Free of charge."""
     try:
-        return sorted(m.id for m in _hetzner().models.list())
+        return {m.id: {"root": getattr(m, "root", None), "created": m.created} for m in _hetzner().models.list()}
     except openai.APIError as exc:
         raise ModelUnavailable(str(exc)) from exc
+
+
+def list_hetzner_models() -> list[str]:
+    return sorted(hetzner_models())
 
 
 def _describe_anthropic(model: str, image_b64: str, system: str, user: str) -> tuple[str, int, int]:

@@ -7,6 +7,9 @@ starts, and refuses to run outside a terminal. main.py shows the results at the 
 The model is ai_description_model in settings.yaml. Results are saved one by one in
 ai_descriptions.json, so an interrupted run resumes where it stopped.
 
+Each run also checks Hetzner's model list and tells you about new models, and if the model
+in use has been updated, removed or has a newer version. It never switches model by itself.
+
 Everything shown on screen is also written to logs/describe_all.log.
 
 Usage:
@@ -20,12 +23,14 @@ import argparse
 import hashlib
 import json
 import logging
+import re
 import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import NoReturn
 
 import main as sync  # also changes to the project directory
+import ai_client
 import ai_descriptions
 import flickr_client
 import state
@@ -36,6 +41,7 @@ from describer import (
 
 FOLDER = ai_descriptions.PRODUCTION
 LOG_FILE = Path("logs/describe_all.log")
+SEEN_MODELS_FILE = Path("ai_models_seen.json")  # Hetzner's model list at the previous run
 
 _file_log = logging.getLogger("describe_all.file")  # writes to the log file only
 
@@ -74,6 +80,51 @@ def chosen_model() -> dict:
         if model["id"] == model_id:
             return dict(model)
     fail(f"ai_description_model is {model_id}, which is not in ai_models in settings.yaml")
+
+
+def _version(model_id: str) -> tuple[str, tuple[int, ...]]:
+    """Split off the version: "zai-org/GLM-5.3-Flash" -> ("zai-org/glm-#-flash", (5, 3))."""
+    match = re.search(r"\d+(\.\d+)*", model_id)
+    if not match:
+        return model_id.lower(), ()
+    family = model_id[:match.start()] + "#" + model_id[match.end():]
+    return family.lower(), tuple(int(n) for n in match[0].split("."))
+
+
+def check_models(model: dict) -> None:
+    """Report what has changed in Hetzner's model list. Stops if the model in use is gone."""
+    if model["provider"] != "hetzner" or not ai_client.has_key("hetzner"):
+        return
+    try:
+        offered = ai_client.hetzner_models()
+    except ai_client.ModelUnavailable as exc:
+        logging.warning("Could not check Hetzner's models: %s", exc)
+        return
+    seen = ai_descriptions.load_json(SEEN_MODELS_FILE, {})
+    mid = model["id"]
+
+    # Hetzner lists some models under several names; show those on one line
+    new: dict[str, list[str]] = {}
+    for name in sorted(offered.keys() - seen.keys()) if seen else []:
+        new.setdefault(offered[name]["root"] or name, []).append(name)
+    for names in new.values():
+        say(f"NEW MODEL at Hetzner: {' = '.join(names)}")
+
+    family, version = _version(mid)
+    for name in sorted(offered):
+        other_family, other_version = _version(name)
+        if other_family == family and other_version > version:
+            say(f"NEWER VERSION of the model you use: {name} (you use {mid})")
+
+    if mid in offered and mid in seen:
+        if offered[mid]["root"] != seen[mid]["root"]:
+            say(f"UPDATED: Hetzner has replaced {mid} ({seen[mid]['root']} -> {offered[mid]['root']})")
+        elif offered[mid]["created"] != seen[mid]["created"]:
+            say(f"POSSIBLY UPDATED: {mid} has a new date at Hetzner, but the same model file")
+
+    ai_descriptions.save_json(SEEN_MODELS_FILE, offered)
+    if mid not in offered:
+        fail(f"{mid} is no longer offered by Hetzner. Available: {', '.join(sorted(offered))}")
 
 
 def input_hash(raw: dict, context: dict) -> str:
@@ -149,6 +200,7 @@ def describe(args: argparse.Namespace) -> None:
              "  mkdir -p ai-review && mv sample.json ai_descriptions*.json ai_prompts.json ai-review/")
 
     model = chosen_model()
+    check_models(model)
     if not args.dry_run and not usable_models([model]):
         sys.exit(1)
 
