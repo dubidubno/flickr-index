@@ -4,6 +4,7 @@ flickr-index — generate static HTML pages from your public Flickr photos.
 Usage:
     python main.py                    # full sync (skips already-downloaded files)
     python main.py --force            # re-download everything, re-fetch EXIF/location
+    python main.py --remove-many      # allow removing more than 50 photos from the site
     python main.py --cron             # suppress console output (log to file only)
     python main.py --debug            # verbose DEBUG output
     python main.py --test-api-connection
@@ -32,6 +33,7 @@ os.chdir(Path(__file__).parent)
 from slugify import slugify
 
 import ai_descriptions
+import cleanup
 import flickr_client
 import generator
 import state
@@ -351,6 +353,7 @@ def main():
     parser = argparse.ArgumentParser(description="Generate static Flickr photo pages")
     parser.add_argument("--force", action="store_true", help="Re-download all photos, re-fetch EXIF/location")
     parser.add_argument("--force-render", action="store_true", help="Re-render all HTML pages without re-downloading")
+    parser.add_argument("--remove-many", action="store_true", help=f"Allow removing more than {cleanup.MAX_PHOTOS} photos that are no longer public")
     parser.add_argument("--cron", action="store_true", help="Suppress console output (log to file only)")
     parser.add_argument("--debug", action="store_true", help="Set log level to DEBUG")
     parser.add_argument("--authenticate", action="store_true", help="Run Flickr OAuth flow and store token, then exit")
@@ -418,7 +421,8 @@ def main():
             if i % 10 == 0:
                 state.save(st)
 
-        any_changes = args.force or args.force_render or any(
+        gone_ids = known_ids - {p["id"] for p in photos}  # deleted or made private on Flickr
+        any_changes = args.force or args.force_render or bool(gone_ids) or any(
             p["updated"] or p["id"] not in known_ids for p in photos
         )
 
@@ -458,7 +462,7 @@ def main():
         photo_to_album = {}
         albums_meta = []
         photos_by_album = {}
-        total_album_pages = 0
+        album_pages_by_slug = {}
         for raw_album in raw_albums:
             album = build_album_meta(raw_album, photos_by_id)
             raw_album_photos = flickr_client.get_album_photos(flickr, raw_album["id"], user_id)
@@ -479,7 +483,7 @@ def main():
         for album in albums_meta:
             album_photos = photos_by_album[album["id"]]
             album_pages = max(1, math.ceil(len(album_photos) / per_page))
-            total_album_pages += album_pages
+            album_pages_by_slug[album["slug"]] = album_pages
             if any_changes:
                 for page in range(1, album_pages + 1):
                     s = (page - 1) * per_page
@@ -508,8 +512,21 @@ def main():
             generator.render_sitemap(photos, albums_meta)
             generator.render_robots_txt()
 
-        st["ai_descriptions_hash"] = ai_hash  # only after rendering, so a failed run tries again
+        # Only after rendering, so a failed run tries again
+        st["ai_descriptions_hash"] = ai_hash
+        for pid in gone_ids:
+            del st["photos"][pid]
         state.save(st)
+
+        removal_problem = ""
+        removed = 0
+        try:
+            removed = cleanup.run(
+                Path(settings.output_dir), photos, album_pages_by_slug, math.ceil(len(photos) / per_page), args.remove_many,
+            )
+        except cleanup.TooMany as exc:
+            removal_problem = str(exc)
+            logging.warning("%s", exc)
 
         duration = datetime.now().astimezone() - run_start
         total_secs = int(duration.total_seconds())
@@ -528,8 +545,11 @@ def main():
             f"Albums: {len(albums_meta)}",
             f"Pages: {total_pages}",
             f"Duration: {duration_str}",
+            f"Removed files and folders: {removed}",
             f"Warnings: {warnings_count[0]}",
         ]
+        if removal_problem:
+            summary_lines.append(f"NOT REMOVED: {removal_problem}")
         send_email(success=True, summary="\n".join(summary_lines) + footer, settings=settings)
 
     except Exception:

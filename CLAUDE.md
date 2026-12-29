@@ -9,6 +9,7 @@
 - `main.py` — CLI entry point (`--force`, `--cron`, `--debug` flags)
 - `flickr_client.py` — Flickr API wrapper (albums, photos, download)
 - `generator.py` — Jinja2 HTML rendering (atomic writes via os.replace)
+- `cleanup.py` — removes pages and images that are no longer part of the site
 - `state.py` — incremental sync state (`.state.json`, gitignored)
 - `templates/` — base.html, albums.html, album.html, photo.html, home.html
 - `describe_all.py` — makes the AI descriptions shown on the photo pages (one model, all photos)
@@ -49,6 +50,7 @@ output/
 - Logging: rotating `logs/sync.log` (1 MB × 8); `--cron` suppresses console; `--debug` enables DEBUG level
 - Change detection: compares `lastupdate` (photos) and `date_update` (albums) against `.state.json` cache
 - Incremental rendering: skips all HTML generation if no photos, albums or AI descriptions changed
+- Every run removes pages and images of photos that are no longer public, old versions of replaced images, and pages of old albums. If more than 50 photos are missing it removes nothing and warns; `--remove-many` allows it
 - Exit code 2 on unhandled exception; email summary sent if `notify_email_to` configured
 - Email is HTML with key/value table; includes Rendered YES/NO, hostname, script path, timezone-aware timestamps
 
