@@ -20,7 +20,7 @@ import smtplib
 import socket
 import sys
 import traceback
-from datetime import datetime
+from datetime import datetime, timezone
 from email.message import EmailMessage
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -123,6 +123,22 @@ def _ai_hash(photos: list[dict]) -> str:
     return hashlib.sha256(json.dumps(texts).encode()).hexdigest() if texts else ""
 
 
+def _utc_date(timestamp) -> str:
+    """YYYY-MM-DD from Flickr's seconds since 1970. Empty if unknown."""
+    return datetime.fromtimestamp(int(timestamp), timezone.utc).strftime("%Y-%m-%d") if timestamp else ""
+
+
+def assign_slugs(albums: list[dict]) -> None:
+    """Give every album its own address. If several share a name, the oldest keeps the plain one."""
+    taken = set()
+    for album in sorted(albums, key=lambda a: int(a["id"])):
+        slug = slugify(album["title"])
+        if not slug or slug in taken:
+            slug = f"{slug}-{album['id']}".lstrip("-")
+        taken.add(slug)
+        album["slug"] = slug
+
+
 def build_album_meta(raw: dict, photos_by_id: dict) -> dict:
     primary_id = raw["primary"]
     primary_photo = photos_by_id.get(primary_id)
@@ -137,7 +153,7 @@ def build_album_meta(raw: dict, photos_by_id: dict) -> dict:
         "owner": raw.get("owner", ""),
         "title": raw["title"]["_content"],
         "description": raw["description"]["_content"],
-        "slug": slugify(raw["title"]["_content"]),
+        "lastmod": _utc_date(raw.get("date_update")),
         "photos_count": int(raw["photos"]),
         "thumb_url": thumb_url,
         "thumb_local": thumb_local,
@@ -205,6 +221,7 @@ def build_photo_meta(raw: dict, flickr, st: dict, force: bool) -> dict:
         "license_name": license_name,
         "license_url": license_url,
         "updated": updated,
+        "lastmod": _utc_date(lastupdate),
     }
 
 
@@ -406,9 +423,12 @@ def main():
         )
 
         # AI descriptions are only read here; describe_all.py makes them, and only by hand
-        ai_texts = ai_descriptions.site_texts(settings.get("ai_description_model", ""))
+        ai_results = ai_descriptions.for_site(settings.get("ai_description_model", ""))
         for photo in photos:
-            photo["ai_description"] = ai_texts.get(photo["id"], "")
+            result = ai_results.get(photo["id"])
+            photo["ai_description"] = result["text"] if result else ""
+            if result:
+                photo["lastmod"] = max(photo["lastmod"], result["created"][:10])
         ai_hash = _ai_hash(photos)
         if ai_hash != st.get("ai_descriptions_hash", ""):
             logging.info("AI descriptions have changed")
@@ -430,12 +450,14 @@ def main():
             date_update = raw_album.get("date_update", "")
             if aid not in known_album_ids or date_update != st["albums"].get(aid, {}).get("date_update"):
                 any_changes = True
-            st["albums"][aid] = {"date_update": date_update}
         if set(raw_album["id"] for raw_album in raw_albums) != known_album_ids:
             any_changes = True
+        # Replaced as a whole, so albums deleted on Flickr are forgotten
+        st["albums"] = {a["id"]: {"date_update": a.get("date_update", "")} for a in raw_albums}
 
         photo_to_album = {}
         albums_meta = []
+        photos_by_album = {}
         total_album_pages = 0
         for raw_album in raw_albums:
             album = build_album_meta(raw_album, photos_by_id)
@@ -449,8 +471,13 @@ def main():
                 logging.debug("Skipping album '%s' — no public photos", album["title"])
                 continue
             albums_meta.append(album)
+            photos_by_album[album["id"]] = album_photos
             for p in album_photos:
                 photo_to_album.setdefault(p["id"], album)
+
+        assign_slugs(albums_meta)
+        for album in albums_meta:
+            album_photos = photos_by_album[album["id"]]
             album_pages = max(1, math.ceil(len(album_photos) / per_page))
             total_album_pages += album_pages
             if any_changes:

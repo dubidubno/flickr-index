@@ -125,21 +125,21 @@ def render_photo(photo: dict, album: dict | None) -> None:
 
 def render_sitemap(photos: list[dict], albums: list[dict]) -> None:
     base = f"{_site_url()}{_base_path()}"
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    albums_changed = max((a["lastmod"] for a in albums), default="")
+    site_changed = max([albums_changed] + [p["lastmod"] for p in photos])
 
     def url(loc: str, lastmod: str) -> str:
-        return f"  <url><loc>{loc}</loc><lastmod>{lastmod}</lastmod></url>\n"
+        """lastmod is when the page's content last changed, so search engines know what to visit again."""
+        return f"  <url><loc>{loc}</loc>" + (f"<lastmod>{lastmod}</lastmod>" if lastmod else "") + "</url>\n"
 
     lines = ['<?xml version="1.0" encoding="UTF-8"?>\n']
     lines.append('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
-    lines.append(url(f"{base}/", today))
-    lines.append(url(f"{base}/albums/", today))
+    lines.append(url(f"{base}/", site_changed))
+    lines.append(url(f"{base}/albums/", albums_changed))
     for album in albums:
-        lines.append(url(f"{base}/albums/{album['slug']}/", today))
+        lines.append(url(f"{base}/albums/{album['slug']}/", album["lastmod"]))
     for photo in photos:
-        iso = photo.get("date_taken_iso", "")
-        lastmod = iso[:10] if iso else today
-        lines.append(url(f"{base}/photos/{photo['id']}/", lastmod))
+        lines.append(url(f"{base}/photos/{photo['id']}/", photo["lastmod"]))
     lines.append("</urlset>\n")
 
     _write(Path(settings.output_dir) / "sitemap.xml", "".join(lines))

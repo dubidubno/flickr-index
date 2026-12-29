@@ -94,7 +94,7 @@ def usable_models(models: list[dict]) -> list[dict]:
                 try:
                     offered = ai_client.list_hetzner_models()
                 except ai_client.ModelUnavailable as exc:
-                    logging.error("Hetzner refused the model list, check FLICKR_INDEX_HETZNER_API_KEY in .env: %s", exc)
+                    logging.error("Could not get Hetzner's model list. Check the connection, and FLICKR_INDEX_HETZNER_API_KEY in .env: %s", exc)
                     offered = []
             if not offered:
                 logging.error("Skipping %s", model["id"])

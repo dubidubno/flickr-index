@@ -39,11 +39,11 @@ def save(folder: Path, descriptions: dict) -> None:
     save_json(folder / _DESCRIPTIONS, descriptions)
 
 
-def site_texts(model_id: str) -> dict[str, str]:
-    """The descriptions to show on the site, by photo ID. Empty if no model is chosen."""
+def for_site(model_id: str) -> dict[str, dict]:
+    """The results to show on the site, by photo ID. Empty if no model is chosen."""
     if not model_id:
         return {}
-    return {pid: results[model_id]["text"] for pid, results in load(PRODUCTION).items() if model_id in results}
+    return {pid: results[model_id] for pid, results in load(PRODUCTION).items() if model_id in results}
 
 
 def current_prompt() -> dict:

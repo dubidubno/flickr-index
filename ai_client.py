@@ -19,9 +19,9 @@ from config import settings
 ANTHROPIC_URL = "https://api.anthropic.com"
 HETZNER_URL = "https://inference.hetzner.com/v1"
 
-_MAX_TOKENS = 4000  # includes thinking; the captions themselves are ~40 tokens
+_MAX_TOKENS = 8000  # includes thinking; the captions themselves are ~40 tokens
 _MAX_RETRIES = 5
-_TIMEOUT = 120.0
+_TIMEOUT = 310.0  # Hetzner cancels after 300 s, so it is never us who give up on a paid answer
 
 
 class DescribeError(Exception):

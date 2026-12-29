@@ -52,6 +52,10 @@ output/
 - Exit code 2 on unhandled exception; email summary sent if `notify_email_to` configured
 - Email is HTML with key/value table; includes Rendered YES/NO, hostname, script path, timezone-aware timestamps
 
+## Sitemap and album addresses
+- `lastmod` is when the content last changed: photos use the later of Flickr's `lastupdate` and the AI description's date, albums use `date_update`
+- Albums whose names give the same slug: the one with the lowest ID keeps it, the others get `-<album ID>` added (`assign_slugs` in `main.py`)
+
 ## Python environment
 - Managed with **uv** (`pyproject.toml` + `uv.lock`); venv lives in `.venv/`
 - Run with `uv run main.py [--force|--cron|--debug]`; add deps with `uv add <pkg>`
