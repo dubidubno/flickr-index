@@ -1,12 +1,14 @@
 {% extends "base.html" %}
 
-{% block title %}{{ album.title }} — {{ site_title }}{% endblock %}
+{% block title %}{{ album.title }}{% if page > 1 %} — Page {{ page }}{% endif %} — {{ site_title }}{% endblock %}
 
 {% block breadcrumb %}
 <nav><a href="{{ base_path }}/">Albums</a> / {{ album.title }}</nav>
 {% endblock %}
 
 {% block head %}
+<meta name="description" content="{{ description }}">
+<link rel="canonical" href="{{ canonical }}">
 <style>
   .album-header {
     margin-bottom: var(--gap);

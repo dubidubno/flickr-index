@@ -2,8 +2,10 @@
 HTML generator — renders Jinja2 templates into the output directory.
 """
 
+import html
 import os
 import re
+import textwrap
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -42,43 +44,61 @@ def _generated_at() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _count(number: int, word: str) -> str:
+    return f"{number} {word}{'' if number == 1 else 's'}"
+
+
+def album_summary(album: dict, page: int = 1, total_pages: int = 1) -> str:
+    """The album's description for search engines."""
+    summary = f"{album['title']}: {_count(album['photos_count'], 'photo')} by {_author()}"
+    if page > 1:
+        summary += f", page {page} of {total_pages}"
+    own = " ".join(album["description"].split())
+    # Descriptions with links make little sense as plain text
+    if own and own != album["title"] and "<" not in own and "http" not in own:
+        summary += f". {own}"
+    return textwrap.shorten(summary, 160, placeholder="…")
+
+
 def render_albums(albums: list[dict]) -> None:
     out = Path(settings.output_dir)
     env = _env()
-    html = env.get_template("albums.html").render(
+    page_html = env.get_template("albums.html").render(
         site_title=settings.site_title,
         author=_author(),
         base_path=_base_path(),
         generated_at=_generated_at(),
+        canonical=f"{_site_url()}{_base_path()}/albums/",
+        description=f"All {_count(len(albums), 'photo album')} by {_author()}",
         albums=albums,
     )
-    _write(out / "albums" / "index.html", html)
+    _write(out / "albums" / "index.html", page_html)
 
 
 def render_album(album: dict, photos: list[dict], page: int, total_pages: int) -> None:
     out = Path(settings.output_dir)
     env = _env()
-    html = env.get_template("album.html").render(
+    slug = album["slug"]
+    file_name = "" if page == 1 else f"page{page}.html"
+    page_html = env.get_template("album.html").render(
         site_title=settings.site_title,
         author=_author(),
         base_path=_base_path(),
         generated_at=_generated_at(),
+        canonical=f"{_site_url()}{_base_path()}/albums/{slug}/{file_name}",
+        description=album_summary(album, page, total_pages),
         album=album,
         photos=photos,
         page=page,
         total_pages=total_pages,
     )
-    slug = album["slug"]
-    if page == 1:
-        _write(out / "albums" / slug / "index.html", html)
-    else:
-        _write(out / "albums" / slug / f"page{page}.html", html)
+    _write(out / "albums" / slug / (file_name or "index.html"), page_html)
 
 
 def render_photostream_page(photos: list[dict], page: int, total_pages: int) -> None:
     out = Path(settings.output_dir)
     env = _env()
-    html = env.get_template("photostream.html").render(
+    page_html = env.get_template("photostream.html").render(
         site_title=settings.site_title,
         author=_author(),
         base_path=_base_path(),
@@ -88,23 +108,25 @@ def render_photostream_page(photos: list[dict], page: int, total_pages: int) -> 
         total_pages=total_pages,
     )
     if page == 1:
-        _write(out / "photostream" / "index.html", html)
+        _write(out / "photostream" / "index.html", page_html)
     else:
-        _write(out / "photostream" / f"page{page}.html", html)
+        _write(out / "photostream" / f"page{page}.html", page_html)
 
 
-def render_home(most_recent_photo: dict, albums: list[dict]) -> None:
+def render_home(most_recent_photo: dict, albums: list[dict], photo_count: int) -> None:
     out = Path(settings.output_dir)
     env = _env()
-    html = env.get_template("home.html").render(
+    page_html = env.get_template("home.html").render(
         site_title=settings.site_title,
         author=_author(),
         base_path=_base_path(),
         generated_at=_generated_at(),
+        canonical=f"{_site_url()}{_base_path()}/",
+        description=f"{_count(photo_count, 'photo')} in {_count(len(albums), 'album')} by {_author()}",
         most_recent_photo=most_recent_photo,
         albums=albums,
     )
-    _write(out / "index.html", html)
+    _write(out / "index.html", page_html)
 
 
 # Flickr titles that don't name the photo: camera file names (IMG_2793, _MG_4094, 1O3A1571-Pano),
@@ -135,12 +157,27 @@ def page_title(photo: dict) -> str:
     return " ".join(words).rstrip(",;:") + "…"
 
 
+_SHORT_DESCRIPTION = 80  # search engines show about 160 characters, so there is room for the AI text as well
+
+
+def photo_summary(photo: dict) -> str:
+    """The description for search engines and link previews: the Flickr one, followed by the AI one if there is room."""
+    own = " ".join(html.unescape(re.sub(r"<[^>]+>", "", photo["description"])).split())
+    ai = photo["ai_description"]
+    if not own or not ai:
+        return own or ai
+    if len(own) >= _SHORT_DESCRIPTION:
+        return own
+    return f"{own}{'' if own[-1] in '.!?…:' else '.'} {ai}"
+
+
 def render_photo(photo: dict, album: dict | None) -> None:
     out = Path(settings.output_dir)
     env = _env()
     page_url = f"{_site_url()}{_base_path()}/photos/{photo['id']}/"
-    html = env.get_template("photo.html").render(
+    page_html = env.get_template("photo.html").render(
         page_title=page_title(photo),
+        summary=photo_summary(photo),
         site_title=settings.site_title,
         author=_author(),
         base_path=_base_path(),
@@ -150,7 +187,7 @@ def render_photo(photo: dict, album: dict | None) -> None:
         photo=photo,
         album=album,
     )
-    _write(out / "photos" / photo["id"] / "index.html", html)
+    _write(out / "photos" / photo["id"] / "index.html", page_html)
 
 
 def render_sitemap(photos: list[dict], albums: list[dict]) -> None:

@@ -10,7 +10,6 @@
 </nav>
 {% endblock %}
 
-{% set summary = photo.description or photo.ai_description %}
 {% set abs_image = site_url ~ base_path ~ photo.large_local %}
 
 {% block head %}
@@ -168,7 +167,7 @@
   <div class="photo-meta">
     <h2>{{ photo.title }}</h2>
 
-    {% if photo.description %}
+    {% if photo.description | trim %}
     <p class="description">{{ photo.description }}</p>
     {% endif %}
 

@@ -494,7 +494,7 @@ def main():
             logging.info("No changes detected — skipping rendering")
         else:
             generator.render_albums(albums_meta)
-            generator.render_home(photos[0], albums_meta)
+            generator.render_home(photos[0], albums_meta, len(photos))
 
             logging.info("Rendering photostream pages...")
             total_pages = max(1, math.ceil(len(photos) / per_page))
