@@ -3,6 +3,7 @@ HTML generator — renders Jinja2 templates into the output directory.
 """
 
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -106,11 +107,40 @@ def render_home(most_recent_photo: dict, albums: list[dict]) -> None:
     _write(out / "index.html", html)
 
 
+# Flickr titles that don't name the photo: camera file names (IMG_2793, _MG_4094, 1O3A1571-Pano),
+# a date and time (20140724_125656), or only signs (_-5)
+_NOT_A_NAME = re.compile(
+    r"_?(IMG|MG|DSC|DSCF|DSCN|MVI|PXL|I1A|1[O0]\dA|P(?=\d{4}))[-_]?\d+.*|\d{8}[-_]\d{6}.*|[\W_]*\d{0,3}",
+    re.IGNORECASE,
+)
+_TITLE_LENGTH = 60  # search engines cut off longer titles
+# Words a shortened title shouldn't end with
+_LOOSE_ENDS = set("a an the and or of in on at to by with from for near over under behind beside between into its his her "
+                  "their is are as that which while through above below before against along across around".split())
+
+
+def page_title(photo: dict) -> str:
+    """The title for search engines and link previews: the Flickr title, or the AI description if that isn't a name."""
+    title = photo["title"].strip()
+    text = photo["ai_description"].rstrip(".")
+    if not _NOT_A_NAME.fullmatch(title):
+        return title
+    if not text:
+        return title or "Untitled photo"
+    if len(text) <= _TITLE_LENGTH:
+        return text
+    words = text[:_TITLE_LENGTH].rsplit(" ", 1)[0].split()
+    while len(words) > 1 and words[-1].lower().strip(",;:") in _LOOSE_ENDS:
+        words.pop()
+    return " ".join(words).rstrip(",;:") + "…"
+
+
 def render_photo(photo: dict, album: dict | None) -> None:
     out = Path(settings.output_dir)
     env = _env()
     page_url = f"{_site_url()}{_base_path()}/photos/{photo['id']}/"
     html = env.get_template("photo.html").render(
+        page_title=page_title(photo),
         site_title=settings.site_title,
         author=_author(),
         base_path=_base_path(),

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{{ photo.title }} — {{ site_title }}{% endblock %}
+{% block title %}{{ page_title }} — {{ site_title }}{% endblock %}
 
 {% block breadcrumb %}
 <nav>
@@ -20,14 +20,14 @@
 
 <meta property="og:type" content="website">
 <meta property="og:url" content="{{ page_url }}">
-<meta property="og:title" content="{{ photo.title | e }}">
+<meta property="og:title" content="{{ page_title | e }}">
 {% if summary %}
 <meta property="og:description" content="{{ summary | e }}">
 {% endif %}
 <meta property="og:image" content="{{ abs_image }}">
 
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="{{ photo.title | e }}">
+<meta name="twitter:title" content="{{ page_title | e }}">
 {% if summary %}
 <meta name="twitter:description" content="{{ summary | e }}">
 {% endif %}
@@ -39,7 +39,7 @@
 {
   "@context": "https://schema.org",
   "@type": "Photograph",
-  "name": {{ photo.title | tojson }},
+  "name": {{ page_title | tojson }},
   {% if summary %}"description": {{ summary | tojson }},{% endif %}
   {% if photo.date_taken_iso %}"dateCreated": {{ photo.date_taken_iso | tojson }},{% endif %}
   "image": {{ abs_image | tojson }},

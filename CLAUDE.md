@@ -54,8 +54,9 @@ output/
 - Exit code 2 on unhandled exception; email summary sent if `notify_email_to` configured
 - Email is HTML with key/value table; includes Rendered YES/NO, hostname, script path, timezone-aware timestamps
 
-## Sitemap and album addresses
+## SEO
 - `lastmod` is when the content last changed: photos use the later of Flickr's `lastupdate` and the AI description's date, albums use `date_update`
+- Photos whose Flickr title is only a camera file name, date or empty use the start of the AI description as page title (`page_title` in `generator.py`); the visible heading keeps the Flickr title
 - Albums whose names give the same slug: the one with the lowest ID keeps it, the others get `-<album ID>` added (`assign_slugs` in `main.py`)
 
 ## Python environment
