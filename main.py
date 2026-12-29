@@ -502,7 +502,7 @@ def main():
                 slice_start = (page - 1) * per_page
                 page_photos = photos[slice_start: slice_start + per_page]
                 logging.debug("  page %d/%d", page, total_pages)
-                generator.render_photostream_page(page_photos, page, total_pages)
+                generator.render_photostream_page(page_photos, page, total_pages, len(photos))
 
             logging.info("Rendering photo detail pages...")
             for i, photo in enumerate(photos, 1):

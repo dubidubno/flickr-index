@@ -1,13 +1,10 @@
 {% extends "base.html" %}
 
-{% block title %}{% if page == 1 %}{{ site_title }}{% else %}{{ site_title }} — Page {{ page }}{% endif %}{% endblock %}
+{% block title %}All photos{% if page > 1 %} — Page {{ page }}{% endif %} — {{ site_title }}{% endblock %}
 
 {% block head %}
-{% if page == 1 %}
-<meta name="description" content="Public photo gallery — {{ photos | length }} latest photos">
-{% else %}
-<meta name="description" content="{{ site_title }} — page {{ page }} of {{ total_pages }}">
-{% endif %}
+<meta name="description" content="{{ description }}">
+<link rel="canonical" href="{{ canonical }}">
 <style>
   .page-heading {
     font-size: clamp(1rem, 2.5vw, 1.25rem);

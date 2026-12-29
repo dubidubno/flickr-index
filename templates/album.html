@@ -3,7 +3,7 @@
 {% block title %}{{ album.title }}{% if page > 1 %} — Page {{ page }}{% endif %} — {{ site_title }}{% endblock %}
 
 {% block breadcrumb %}
-<nav><a href="{{ base_path }}/">Albums</a> / {{ album.title }}</nav>
+<nav><a href="{{ base_path }}/albums/">Albums</a> / {{ album.title }}</nav>
 {% endblock %}
 
 {% block head %}

@@ -95,22 +95,25 @@ def render_album(album: dict, photos: list[dict], page: int, total_pages: int) -
     _write(out / "albums" / slug / (file_name or "index.html"), page_html)
 
 
-def render_photostream_page(photos: list[dict], page: int, total_pages: int) -> None:
+def render_photostream_page(photos: list[dict], page: int, total_pages: int, photo_count: int) -> None:
     out = Path(settings.output_dir)
     env = _env()
+    file_name = "" if page == 1 else f"page{page}.html"
+    description = f"All {_count(photo_count, 'photo')} by {_author()}, newest first"
+    if page > 1:
+        description += f", page {page} of {total_pages}"
     page_html = env.get_template("photostream.html").render(
         site_title=settings.site_title,
         author=_author(),
         base_path=_base_path(),
         generated_at=_generated_at(),
+        canonical=f"{_site_url()}{_base_path()}/photostream/{file_name}",
+        description=description,
         photos=photos,
         page=page,
         total_pages=total_pages,
     )
-    if page == 1:
-        _write(out / "photostream" / "index.html", page_html)
-    else:
-        _write(out / "photostream" / f"page{page}.html", page_html)
+    _write(out / "photostream" / (file_name or "index.html"), page_html)
 
 
 def render_home(most_recent_photo: dict, albums: list[dict], photo_count: int) -> None:
