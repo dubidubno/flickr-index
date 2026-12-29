@@ -1,12 +1,13 @@
 """
-Describes photos with AI models and saves each result at once.
-Shared by describe_all.py (the site) and describe_sample.py (model comparison).
+Sends photos to AI models and saves each result at once.
+Shared by ai_job.py (the site) and describe_sample.py (model comparison).
 
 This costs money. main.py must never import it.
 """
 
 import logging
 import re
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
@@ -107,11 +108,13 @@ def usable_models(models: list[dict]) -> list[dict]:
     return usable
 
 
-def run(todo: list[tuple[dict, dict]], store: dict, prompt: dict, folder: Path) -> list[dict]:
+def run(todo: list[tuple[dict, dict]], store: dict, prompt: dict, folder: Path,
+        file: str = ai_descriptions.DESCRIPTIONS, parse: Callable[[dict], dict] | None = None) -> list[dict]:
     """
     Describe each (photo, model) pair, saving every result at once. Returns the new results.
 
     A photo has "id", "image", "context" and optionally "extra", which is saved with the result.
+    parse can turn the AI's answer into something else; it raises DescribeError if the answer is unusable.
     """
     prompt_hash = ai_descriptions.remember_prompt(folder, prompt)
     stopped: set[str] = set()  # models that get no more calls
@@ -121,10 +124,11 @@ def run(todo: list[tuple[dict, dict]], store: dict, prompt: dict, folder: Path) 
     def work(photo: dict, model: dict) -> dict | None:
         if model["id"] in stopped:
             return None
-        return ai_client.describe(
+        result = ai_client.describe(
             model["provider"], model["id"], Path(photo["image"]),
             prompt["system"], render_prompt(prompt["user"], photo["context"]),
         )
+        return parse(result) if parse else result
 
     def stop(model_id: str, reason: str) -> None:
         if model_id not in stopped:
@@ -157,9 +161,10 @@ def run(todo: list[tuple[dict, dict]], store: dict, prompt: dict, folder: Path) 
                     "prompt_hash": prompt_hash,
                     **photo.get("extra", {}),
                 }
-                ai_descriptions.save(folder, store)
+                ai_descriptions.save(folder, store, file)
                 done.append(result)
-                logging.info("[%d/%d] %s %s: %s", i, len(todo), photo["id"], mid, result["text"])
+                logging.info("[%d/%d] %s %s: %s", i, len(todo), photo["id"], mid,
+                             result["text"] if "text" in result else ", ".join(result["tags"]))
         except BaseException:
             pool.shutdown(wait=False, cancel_futures=True)
             raise

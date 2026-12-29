@@ -10,6 +10,7 @@ nsid.json
 sample.json
 /ai-review/
 ai_descriptions.json
+ai_tags.json
 ai_prompts.json
 ai_models_seen.json
 logs/

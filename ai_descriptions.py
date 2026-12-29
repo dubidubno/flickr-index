@@ -1,8 +1,9 @@
 """
-Reads and writes AI-generated descriptions. Makes no AI calls.
+Reads and writes AI-generated descriptions and tags. Makes no AI calls.
 
 ai_descriptions.json holds {photo_id: {model_id: {"text": ..., "created": ..., ...}}}.
-Each description has a prompt_hash; the prompt texts are in ai_prompts.json by hash.
+ai_tags.json is the same, with a list of "tags" instead of "text".
+Each result has a prompt_hash; the prompt texts are in ai_prompts.json by hash.
 
 The site's files are in the project directory (PRODUCTION). The model comparison has
 its own files in ai-review/ (REVIEW).
@@ -11,12 +12,14 @@ its own files in ai-review/ (REVIEW).
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 
 PRODUCTION = Path(".")
 REVIEW = Path("ai-review")
 
-_DESCRIPTIONS = "ai_descriptions.json"
+DESCRIPTIONS = "ai_descriptions.json"
+TAGS = "ai_tags.json"
 _PROMPTS = "ai_prompts.json"
 
 
@@ -31,25 +34,30 @@ def save_json(path: Path, data) -> None:
     os.replace(tmp, path)  # atomic on POSIX
 
 
-def load(folder: Path) -> dict:
-    return load_json(folder / _DESCRIPTIONS, {})
+def load(folder: Path, file: str = DESCRIPTIONS) -> dict:
+    return load_json(folder / file, {})
 
 
-def save(folder: Path, descriptions: dict) -> None:
-    save_json(folder / _DESCRIPTIONS, descriptions)
+def save(folder: Path, results: dict, file: str = DESCRIPTIONS) -> None:
+    save_json(folder / file, results)
 
 
-def for_site(model_id: str) -> dict[str, dict]:
+def for_site(model_id: str, file: str = DESCRIPTIONS) -> dict[str, dict]:
     """The results to show on the site, by photo ID. Empty if no model is chosen."""
     if not model_id:
         return {}
-    return {pid: results[model_id] for pid, results in load(PRODUCTION).items() if model_id in results}
+    return {pid: results[model_id] for pid, results in load(PRODUCTION, file).items() if model_id in results}
 
 
-def current_prompt() -> dict:
+def tag_key(tag: str) -> str:
+    """For comparing tags. Flickr removes case, spaces and signs too: "United Kingdom" -> "unitedkingdom"."""
+    return re.sub(r"[\W_]+", "", tag).lower()
+
+
+def current_prompt(system_file: str = "caption_system.txt") -> dict:
     """The prompt in prompts/, as {"system", "user"}. "user" is a template."""
     return {
-        "system": Path("prompts/caption_system.txt").read_text(encoding="utf-8").strip(),
+        "system": (Path("prompts") / system_file).read_text(encoding="utf-8").strip(),
         "user": Path("prompts/caption_user.txt").read_text(encoding="utf-8"),
     }
 

@@ -43,7 +43,7 @@
   {% if photo.date_taken_iso %}"dateCreated": {{ photo.date_taken_iso | tojson }},{% endif %}
   "image": {{ abs_image | tojson }},
   "url": {{ page_url | tojson }}
-  {% if photo.tags %}, "keywords": {{ photo.tags | join(', ') | tojson }}{% endif %}
+  {% if photo.tags or photo.ai_tags %}, "keywords": {{ (photo.tags + photo.ai_tags) | join(', ') | tojson }}{% endif %}
   {% if photo.license_url %}, "license": {{ photo.license_url | tojson }}{% endif %}
 }
 </script>
@@ -96,7 +96,8 @@
     margin-bottom: 1rem;
   }
 
-  .ai-description .label {
+  .ai-description .label,
+  .ai-tags .label {
     display: block;
     font-size: 0.75rem;
     font-weight: 600;
@@ -136,6 +137,11 @@
     padding: 0.2rem 0.5rem;
     border: 1px solid var(--border);
     border-radius: 999px;
+    color: var(--muted);
+  }
+
+  .ai-tags .label {
+    width: 100%;
     color: var(--muted);
   }
 
@@ -203,6 +209,15 @@
     {% if photo.tags %}
     <div class="tags">
       {% for tag in photo.tags %}
+      <span class="tag">{{ tag }}</span>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if photo.ai_tags %}
+    <div class="tags ai-tags">
+      <span class="label">AI-generated tags</span>
+      {% for tag in photo.ai_tags %}
       <span class="tag">{{ tag }}</span>
       {% endfor %}
     </div>

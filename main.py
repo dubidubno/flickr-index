@@ -120,8 +120,8 @@ def _hash_dir(photo_id: str) -> str:
 
 
 def _ai_hash(photos: list[dict]) -> str:
-    """Changes when any AI description on the site changes. Empty if there are none."""
-    texts = sorted((p["id"], p["ai_description"]) for p in photos if p["ai_description"])
+    """Changes when any AI description or tag on the site changes. Empty if there are none."""
+    texts = sorted([p["id"], p["ai_description"], *p["ai_tags"]] for p in photos if p["ai_description"] or p["ai_tags"])
     return hashlib.sha256(json.dumps(texts).encode()).hexdigest() if texts else ""
 
 
@@ -426,16 +426,22 @@ def main():
             p["updated"] or p["id"] not in known_ids for p in photos
         )
 
-        # AI descriptions are only read here; describe_all.py makes them, and only by hand
+        # AI texts and tags are only read here; describe_all.py and ai_tags.py make them, and only by hand
         ai_results = ai_descriptions.for_site(settings.get("ai_description_model", ""))
+        tag_results = ai_descriptions.for_site(settings.get("ai_tags_model", ""), ai_descriptions.TAGS)
         for photo in photos:
             result = ai_results.get(photo["id"])
             photo["ai_description"] = result["text"] if result else ""
             if result:
                 photo["lastmod"] = max(photo["lastmod"], result["created"][:10])
+            tagged = tag_results.get(photo["id"])
+            own = {ai_descriptions.tag_key(tag) for tag in photo["tags"]}
+            photo["ai_tags"] = [t for t in tagged["tags"] if ai_descriptions.tag_key(t) not in own] if tagged else []
+            if photo["ai_tags"]:
+                photo["lastmod"] = max(photo["lastmod"], tagged["created"][:10])
         ai_hash = _ai_hash(photos)
         if ai_hash != st.get("ai_descriptions_hash", ""):
-            logging.info("AI descriptions have changed")
+            logging.info("AI descriptions or tags have changed")
             any_changes = True
 
         logging.info("Downloading images...")

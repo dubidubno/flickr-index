@@ -15,6 +15,9 @@ notify_smtp_port: 25
 # Model for describe_all.py; its descriptions are shown on the photo pages. Empty = no AI descriptions
 ai_description_model: "zai-org/GLM-5.3-Flash"
 
+# Model for ai_tags.py; its tags are shown on the photo pages. Empty = no AI tags
+ai_tags_model: "zai-org/GLM-5.3-Flash"
+
 # AI models. Prices are per 1M tokens, excluding tax, for cost estimates only.
 # Token prices must be updated manually
 ai_models:
